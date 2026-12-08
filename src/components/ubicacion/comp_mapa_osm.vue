@@ -1,7 +1,7 @@
 <template>
   <section ref="contenedor" class="mapa-osm" :class="{ 'mapa-osm--expandido': expandido }" :aria-label="mapa_satellite ? 'Mapa satelital interactivo' : 'Mapa interactivo OpenStreetMap'" @pointerdown="iniciar_gesto" @pointermove="mover_gesto" @pointerup="finalizar_gesto" @pointercancel="finalizar_gesto" @wheel.prevent="zoom_rueda">
     <div class="mapa-osm__tiles" aria-hidden="true">
-      <img v-for="tile in tiles" :key="tile.key" :src="tile.url" alt="" draggable="false" :style="{ left: `${tile.left}px`, top: `${tile.top}px` }" @error="tile_cargada = false" @load="tile_cargada = true" />
+      <img v-for="tile in tiles" :key="tile.key" :src="tile.url" alt="" draggable="false" :style="{ left: `${tile.left}px`, top: `${tile.top}px` }" @load="marcar_tile_cargada" />
     </div>
     <div v-if="!props.marcadorFijo" class="mapa-osm__reticula" aria-hidden="true"><span /></div>
     <div
@@ -17,15 +17,15 @@
       <ion-button fill="solid" size="small" :aria-pressed="mapa_satellite" @click="mapa_satellite = !mapa_satellite">
         {{ mapa_satellite ? "Mapa" : "Satélite" }}
       </ion-button>
-      <ion-button fill="solid" size="small" :aria-label="expandido ? 'Reducir mapa' : 'Ampliar mapa'" @click="expandido = !expandido">
-        {{ expandido ? "Reducir" : "Ampliar" }}
+      <ion-button fill="solid" size="small" class="mapa-osm__expandir" :aria-label="expandido ? 'Cerrar mapa ampliado' : 'Ampliar mapa'" @click="expandido = !expandido">
+        <ion-icon slot="icon-only" :icon="expandido ? closeOutline : expandOutline" />
       </ion-button>
     </div>
     <div class="mapa-osm__zoom" @pointerdown.stop>
       <ion-button fill="solid" size="small" aria-label="Acercar mapa" @click="ajustar_zoom(1)">+</ion-button>
       <ion-button fill="solid" size="small" aria-label="Alejar mapa" @click="ajustar_zoom(-1)">−</ion-button>
     </div>
-    <span v-if="!tile_cargada" class="mapa-osm__aviso">El mapa no está disponible ahora. Podés continuar con las coordenadas o la dirección.</span>
+    <span v-if="!conectado || !tile_cargada" class="mapa-osm__aviso">{{ conectado ? "No se pudo cargar el mapa. Revisá la conexión e intentá nuevamente." : "Sin conexión. El mapa se actualizará cuando vuelva internet." }}</span>
     <a v-if="mapa_satellite" class="mapa-osm__atribucion" href="https://www.esri.com/en-us/legal/terms/full-master-agreement" target="_blank" rel="noreferrer" @pointerdown.stop>Imagery © Esri</a>
     <a v-else class="mapa-osm__atribucion" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer" @pointerdown.stop>© OpenStreetMap contributors</a>
   </section>
@@ -34,7 +34,8 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { IonButton, IonIcon } from "@ionic/vue";
-import { location } from "ionicons/icons";
+import { closeOutline, expandOutline, location } from "ionicons/icons";
+import { conectado } from "@/services/conectividad_service";
 
 const props = withDefaults(defineProps<{ latitud: number; longitud: number; zoom?: number; marcadorFijo?: boolean }>(), { zoom: 15, marcadorFijo: false });
 const emit = defineEmits<{ mover: [punto: { latitud: number; longitud: number }] }>();
@@ -44,9 +45,10 @@ const ancho = ref(360);
 const alto = ref(420);
 const zoom = ref(props.zoom);
 const centro = ref({ latitud: props.latitud, longitud: props.longitud });
-const tile_cargada = ref(true);
+const tile_cargada = ref(false);
 const mapa_satellite = ref(false);
 const expandido = ref(false);
+const reintentos_red = ref(0);
 const punteros = new Map<number, { x: number; y: number }>();
 let gesto: { centro: { latitud: number; longitud: number }; zoom: number; punteros: { x: number; y: number }[]; distancia: number } | null = null;
 let observador: ResizeObserver | null = null;
@@ -82,9 +84,9 @@ const tiles = computed(() => {
     const xEnvuelto = ((x % dimension) + dimension) % dimension;
     salida.push({
       key: `${mapa_satellite.value ? "sat" : "osm"}/${nivel}/${x}/${y}`,
-      url: mapa_satellite.value
+      url: `${mapa_satellite.value
         ? `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${nivel}/${y}/${xEnvuelto}`
-        : `https://tile.openstreetmap.org/${nivel}/${xEnvuelto}/${y}.png`,
+        : `https://tile.openstreetmap.org/${nivel}/${xEnvuelto}/${y}.png`}${reintentos_red.value ? `?reintento=${reintentos_red.value}` : ""}`,
       left: x * TAMANO_TILE - origenX,
       top: y * TAMANO_TILE - origenY,
     });
@@ -116,7 +118,8 @@ const estilo_marca = computed(() => ({
 }));
 
 function emitir_centro() { emit("mover", { ...centro.value }); }
-function ajustar_zoom(cambio: number) { zoom.value = Math.max(3, Math.min(19, zoom.value + cambio)); tile_cargada.value = true; }
+function ajustar_zoom(cambio: number) { zoom.value = Math.max(3, Math.min(19, zoom.value + cambio)); tile_cargada.value = false; }
+function marcar_tile_cargada() { tile_cargada.value = true; }
 function distancia(a: { x: number; y: number }, b: { x: number; y: number }) { return Math.hypot(a.x - b.x, a.y - b.y); }
 function iniciar_gesto(evento: PointerEvent) {
   if ((evento.target as HTMLElement).closest("button, a")) return;
@@ -148,7 +151,19 @@ function finalizar_gesto(evento: PointerEvent) {
   }
 }
 function zoom_rueda(evento: WheelEvent) { ajustar_zoom(evento.deltaY < 0 ? 1 : -1); }
-watch(() => [props.latitud, props.longitud] as const, ([latitud, longitud]) => { if (Number.isFinite(latitud) && Number.isFinite(longitud)) centro.value = { latitud, longitud }; });
+watch(() => [props.latitud, props.longitud] as const, ([latitud, longitud]) => {
+  if (Number.isFinite(latitud) && Number.isFinite(longitud)) {
+    centro.value = { latitud, longitud };
+    tile_cargada.value = false;
+  }
+});
+watch(mapa_satellite, () => { tile_cargada.value = false; });
+watch(conectado, (hay_conexion, habia_conexion) => {
+  if (hay_conexion && !habia_conexion) {
+    tile_cargada.value = false;
+    reintentos_red.value++;
+  }
+});
 onMounted(() => {
   if (!contenedor.value) return;
   observador = new ResizeObserver(([entrada]) => { ancho.value = entrada.contentRect.width; alto.value = entrada.contentRect.height; });
@@ -167,9 +182,13 @@ onBeforeUnmount(() => observador?.disconnect());
 .mapa-osm__reticula span { position: absolute; inset: 50% auto auto 50%; width: 8px; height: 8px; border-radius: 50%; background: var(--syner-primary); transform: translate(-50%, -50%); }
 .mapa-osm__marca { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -100%); color: #e33a55; font-size: 42px; filter: drop-shadow(0 2px 2px #0007); pointer-events: none; }
 .mapa-osm__marca--fija { transform: translate(-50%, -100%); }
-.mapa-osm__controles { position: absolute; top: 12px; left: 12px; display: flex; flex-wrap: wrap; gap: 6px; }
+.mapa-osm__controles { position: absolute; z-index: 2; top: 12px; left: 12px; display: flex; flex-wrap: wrap; gap: 6px; }
+.mapa-osm--expandido .mapa-osm__controles,
+.mapa-osm--expandido .mapa-osm__zoom { top: calc(env(safe-area-inset-top, 0px) + 72px); }
+.mapa-osm__expandir { --background: var(--syner-surface); --color: var(--syner-text); --box-shadow: 0 2px 10px #0003; min-width: 42px; min-height: 42px; }
+.mapa-osm__expandir ion-icon { font-size: 22px; }
 .mapa-osm__zoom { position: absolute; top: 12px; right: 12px; display: grid; gap: 6px; }
 .mapa-osm__zoom ion-button { margin: 0; font-size: 20px; }
 .mapa-osm__atribucion { position: absolute; right: 4px; bottom: 3px; padding: 2px 5px; border-radius: 4px; background: #ffffffd9; color: #225785; font-size: 11px; text-decoration: none; touch-action: auto; }
-.mapa-osm__aviso { position: absolute; left: 12px; right: 58px; top: 12px; padding: 8px 10px; border-radius: 10px; background: var(--syner-surface); color: var(--syner-text); font-size: 12px; }
+.mapa-osm__aviso { position: absolute; z-index: 1; left: 12px; right: 58px; bottom: 34px; padding: 8px 10px; border-radius: 10px; background: var(--syner-surface); color: var(--syner-text); font-size: 12px; box-shadow: 0 2px 10px #0002; }
 </style>

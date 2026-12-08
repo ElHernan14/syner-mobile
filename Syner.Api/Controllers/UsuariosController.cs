@@ -36,6 +36,7 @@ public sealed class UsuariosController : ControllerBase
     }
 
     [HttpGet]
+    [Authorize(Roles = "admin")]
     public async Task<IActionResult> ObtenerTodos(
         [FromQuery] Paginacion paginacion,
         CancellationToken cancellationToken)
@@ -125,7 +126,24 @@ public sealed class UsuariosController : ControllerBase
                 rol = usuario.Rol != null
                     ? usuario.Rol.Nombre
                     : null,
-                estado = usuario.Estado
+                estado = usuario.Estado,
+                direccion = usuario.Direcciones
+                    .Where(direccion =>
+                        direccion.EsPrincipal &&
+                        direccion.FechaEliminacion == null)
+                    .OrderByDescending(direccion => direccion.FechaActualizacion)
+                    .Select(direccion => new
+                    {
+                        calle = direccion.Calle,
+                        numero = direccion.Numero,
+                        ciudad = direccion.Ciudad,
+                        provincia = direccion.Provincia,
+                        codigoPostal = direccion.CodigoPostal,
+                        referencia = direccion.Referencia,
+                        latitud = direccion.Latitud,
+                        longitud = direccion.Longitud
+                    })
+                    .FirstOrDefault()
             })
             .ToListAsync(cancellationToken);
 

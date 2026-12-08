@@ -1,24 +1,24 @@
 <template>
-  <comp-page titulo="Mi ubicación" :mostrar_volver="es_ubicacion_proveedor" ruta_volver="/app/proveedores">
+  <comp-page :titulo="titulo_pagina" :mostrar_volver="es_ubicacion_proveedor" ruta_volver="/app/proveedores">
     <div class="syner-ubicacion">
       <header class="syner-ubicacion__header">
         <div class="syner-ubicacion__icon"><ion-icon :icon="locationOutline" /></div>
         <div>
-          <p class="syner-ubicacion__eyebrow">{{ es_ubicacion_proveedor ? "Ubicación del proveedor" : "Tu punto en el mapa" }}</p>
-          <h1>{{ es_ubicacion_proveedor ? nombre_proveedor : "Mi ubicación" }}</h1>
-          <p>{{ es_ubicacion_proveedor ? "La ubicación registrada de este proveedor." : "Buscá una dirección o usá la posición actual del teléfono." }}</p>
+          <p class="syner-ubicacion__eyebrow">{{ es_ubicacion_proveedor ? "Ubicación del proveedor" : es_ubicacion_usuario ? "Ubicación del usuario" : "Tu punto en el mapa" }}</p>
+          <h1>{{ es_ubicacion_proveedor ? nombre_proveedor : es_ubicacion_usuario ? nombre_usuario : "Mi ubicación" }}</h1>
+          <p>{{ es_ubicacion_proveedor ? "La ubicación registrada de este proveedor." : es_ubicacion_usuario ? direccion_usuario : "Buscá una dirección o usá la posición actual del teléfono." }}</p>
         </div>
       </header>
 
-      <form class="syner-ubicacion__busqueda" @submit.prevent="buscar_direccion">
+      <form v-if="!ubicacion_solo_lectura" class="syner-ubicacion__busqueda" @submit.prevent="buscar_direccion">
         <ion-input v-model="direccion_busqueda" label="Buscar dirección" label-placement="stacked" fill="outline" placeholder="Calle, ciudad o provincia" :disabled="buscando" />
         <ion-button type="submit" :disabled="buscando || !direccion_busqueda.trim()"><ion-icon slot="start" :icon="searchOutline" />{{ buscando ? "Buscando…" : "Buscar" }}</ion-button>
       </form>
 
-      <comp-mapa-osm v-if="mapa_visible" :latitud="centro.latitud" :longitud="centro.longitud" :marcador-fijo="es_ubicacion_proveedor" @mover="mover_centro" />
-      <comp-estado-listado v-else tipo="vacio" titulo="Ubicación todavía no cargada" mensaje="Este proveedor no tiene coordenadas registradas. Un administrador puede cargarlas en la base para mostrar su punto en el mapa." />
+      <comp-mapa-osm v-if="mapa_visible" :latitud="centro.latitud" :longitud="centro.longitud" :marcador-fijo="ubicacion_solo_lectura" @mover="mover_centro" />
+      <comp-estado-listado v-else tipo="vacio" :titulo="es_ubicacion_proveedor ? 'Ubicación todavía no cargada' : 'Ubicación no disponible'" :mensaje="es_ubicacion_proveedor ? 'Este proveedor no tiene coordenadas registradas. Un administrador puede cargarlas en la base para mostrar su punto en el mapa.' : 'No hay coordenadas válidas para mostrar en el mapa.'" />
 
-      <div v-if="!es_ubicacion_proveedor" class="syner-ubicacion__acciones">
+      <div v-if="!ubicacion_solo_lectura" class="syner-ubicacion__acciones">
         <ion-button fill="outline" @click="usar_ubicacion_actual" :disabled="cargando_gps">
           <ion-spinner v-if="cargando_gps" slot="start" name="crescent" /><ion-icon v-else slot="start" :icon="locateOutline" />{{ cargando_gps ? "Localizando…" : "Usar mi ubicación" }}
         </ion-button>
@@ -38,7 +38,9 @@
         <ion-toolbar>
           <ion-title>Datos de tu dirección</ion-title>
           <ion-buttons slot="end">
-            <ion-button :disabled="guardando_direccion" @click="cerrar_modal_direccion">Cerrar</ion-button>
+            <ion-button fill="clear" class="syner-modal-close" aria-label="Cerrar datos de dirección" :disabled="guardando_direccion" @click="cerrar_modal_direccion">
+              <ion-icon slot="icon-only" :icon="closeOutline" />
+            </ion-button>
           </ion-buttons>
         </ion-toolbar>
       </ion-header>
@@ -68,12 +70,12 @@
 import { computed, reactive, ref, watch } from "vue";
 import { useRoute } from "vue-router";
 import { IonButton, IonButtons, IonContent, IonHeader, IonIcon, IonInput, IonModal, IonSpinner, IonTextarea, IonTitle, IonToolbar, onIonViewWillEnter } from "@ionic/vue";
-import { locateOutline, locationOutline, searchOutline } from "ionicons/icons";
+import { closeOutline, locateOutline, locationOutline, searchOutline } from "ionicons/icons";
 import CompPage from "@/components/shared/comp_page.vue";
 import CompEstadoListado from "@/components/shared/comp_estado_listado.vue";
 import CompMapaOsm from "@/components/ubicacion/comp_mapa_osm.vue";
 import { obtener_ubicacion_actual } from "@/services/geolocalizacion_service";
-import { hay_conexion } from "@/services/conectividad_service";
+import { conectado, hay_conexion } from "@/services/conectividad_service";
 import { useAuthStore } from "@/stores/auth_store";
 import type { Direccion, GuardarDireccionRequest } from "@/models/direccion";
 import {
@@ -105,8 +107,13 @@ const route = useRoute();
 const auth = useAuthStore();
 const centro = ref<Punto>({ latitud: -33.3017, longitud: -66.3378 });
 const es_ubicacion_proveedor = computed(() => route.query.proveedor === "true");
+const es_ubicacion_usuario = computed(() => route.query.usuario === "true");
+const ubicacion_solo_lectura = computed(() => es_ubicacion_proveedor.value || es_ubicacion_usuario.value);
+const titulo_pagina = computed(() => es_ubicacion_proveedor.value ? "Ubicación del proveedor" : es_ubicacion_usuario.value ? "Ubicación del usuario" : "Mi ubicación");
 const nombre_proveedor = computed(() => String(route.query.nombre ?? "Proveedor"));
-const mapa_visible = ref(!es_ubicacion_proveedor.value);
+const nombre_usuario = computed(() => String(route.query.nombre ?? "Usuario"));
+const direccion_usuario = computed(() => String(route.query.direccion ?? "Dirección registrada"));
+const mapa_visible = ref(true);
 const direccion_busqueda = ref("");
 const ubicacion_confirmada = ref<UbicacionConfirmada | null>(null);
 const buscando = ref(false);
@@ -126,14 +133,19 @@ const formulario_direccion = reactive({
 });
 
 watch(() => route.query, (query) => {
+  const es_proveedor = query.proveedor === "true";
+  const es_usuario = query.usuario === "true";
   const latitud = Number(query.lat);
   const longitud = Number(query.lon);
-  const es_proveedor = query.proveedor === "true";
-  if (es_proveedor && Number.isFinite(latitud) && Number.isFinite(longitud) && Math.abs(latitud) <= 90 && Math.abs(longitud) <= 180) {
+  const coordenadas_validas = query.lat !== undefined && query.lon !== undefined &&
+    String(query.lat).trim() !== "" && String(query.lon).trim() !== "" &&
+    Number.isFinite(latitud) && Number.isFinite(longitud) &&
+    Math.abs(latitud) <= 90 && Math.abs(longitud) <= 180;
+  if ((es_proveedor || es_usuario) && coordenadas_validas) {
     centro.value = { latitud, longitud };
     mapa_visible.value = true;
     ubicacion_confirmada.value = null;
-  } else if (es_proveedor) {
+  } else if (es_proveedor || es_usuario) {
     mapa_visible.value = false;
   } else {
     mapa_visible.value = true;
@@ -144,13 +156,20 @@ watch(() => route.query, (query) => {
 
 function mover_centro(punto: Punto) { centro.value = punto; ubicacion_confirmada.value = null; }
 
+watch(conectado, (hay_conexion, habia_conexion) => {
+  if (hay_conexion && !habia_conexion && es_error.value && /conexión|internet|conectar|conectividad/i.test(mensaje.value)) {
+    mensaje.value = "Conexión restablecida. Ya podés volver a buscar la dirección.";
+    es_error.value = false;
+  }
+});
+
 async function buscar_direccion() {
   const termino = direccion_busqueda.value.trim();
   if (!termino) return;
   buscando.value = true; mensaje.value = ""; es_error.value = false;
   try {
     const parametros = new URLSearchParams({ q: termino, format: "jsonv2", limit: "1", "accept-language": "es" });
-    const response = await fetch(`https://nominatim.openstreetmap.org/search?${parametros}`);
+    const response = await fetch(`https://nominatim.openstreetmap.org/search?${parametros}`, { cache: "no-store" });
     if (!response.ok) throw new Error("No pudimos buscar esa dirección.");
     const resultados = await response.json() as ResultadoNominatim[];
     if (!resultados.length) throw new Error("No encontramos esa dirección. Podés mover el mapa y elegir el punto.");
@@ -196,7 +215,7 @@ async function confirmar_punto() {
       throw new Error("Sin conexión: completá los datos de la dirección manualmente.");
     }
     const parametros = new URLSearchParams({ lat: String(latitud), lon: String(longitud), format: "jsonv2", "accept-language": "es" });
-    const response = await fetch(`https://nominatim.openstreetmap.org/reverse?${parametros}`);
+    const response = await fetch(`https://nominatim.openstreetmap.org/reverse?${parametros}`, { cache: "no-store" });
     if (!response.ok) throw new Error("No se pudo consultar la dirección de este punto.");
     const resultado = await response.json() as ResultadoNominatim;
     const address = resultado.address;
@@ -277,7 +296,7 @@ function cerrar_modal_direccion() {
 }
 
 async function cargar_direccion_usuario() {
-  if (es_ubicacion_proveedor.value) return;
+  if (ubicacion_solo_lectura.value) return;
   const usuario_id = String(auth.usuario?.id ?? "");
   if (!usuario_id) return;
   let direccion: Direccion | null = null;
@@ -341,5 +360,7 @@ onIonViewWillEnter(() => { void cargar_direccion_usuario(); });
 .syner-ubicacion__formulario { display: grid; gap: 14px; color: var(--syner-text); }
 .syner-ubicacion__formulario ion-input, .syner-ubicacion__formulario ion-textarea { --background: var(--syner-surface); --color: var(--syner-text); --label-color: var(--syner-text-secondary); --border-color: var(--syner-border); }
 .syner-ubicacion__formulario .syner-ubicacion__coordenadas { margin: 0; color: var(--syner-text-secondary); font-size: 13px; }
+.syner-modal-close { --color: var(--syner-text); --padding-start: 9px; --padding-end: 9px; min-width: 42px; min-height: 42px; }
+.syner-modal-close ion-icon { font-size: 24px; }
 @media (max-width: 560px) { .syner-ubicacion__busqueda { grid-template-columns: 1fr; } .syner-ubicacion__busqueda ion-button { width: 100%; } .syner-ubicacion__acciones ion-button { flex: 1 1 100%; } .syner-ubicacion__coordenadas { grid-template-columns: auto 1fr !important; } }
 </style>

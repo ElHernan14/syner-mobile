@@ -144,6 +144,7 @@ public sealed class PedidosController : ControllerBase
                 estado = pedido.Estado,
                 numero_seguimiento = pedido.NumeroSeguimiento,
                 codigo_entrega = pedido.CodigoEntrega,
+                tiene_firma = !string.IsNullOrWhiteSpace(pedido.FirmaPath),
 
                 usuario = new
                 {

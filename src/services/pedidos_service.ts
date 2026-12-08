@@ -7,6 +7,7 @@ import type { Pedido } from "@/models/pedido";
 interface PedidoApi {
   id: number;
   estado: string;
+  tiene_firma?: boolean;
   numero_seguimiento?: string | null;
   codigo_entrega?: string | null;
   usuario: {
@@ -62,6 +63,7 @@ export async function obtener_pedidos(
     datos: respuesta.datos.datos.map((pedido) => ({
       id: String(pedido.id),
       estado: pedido.estado,
+      tieneFirma: pedido.tiene_firma,
       numeroSeguimiento: pedido.numero_seguimiento ?? undefined,
       codigoEntrega: pedido.codigo_entrega ?? undefined,
       usuario: {

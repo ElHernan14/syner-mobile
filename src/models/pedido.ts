@@ -9,6 +9,7 @@ export type EstadoPedido =
 export interface Pedido {
   id: string;
   estado: string;
+  tieneFirma?: boolean;
   numeroSeguimiento?: string;
   codigoEntrega?: string;
 

@@ -2,7 +2,7 @@ import { obtener, crear_form_data } from "@/services/ajax_service";
 
 import type { ApiResponse } from "@/models/api_response";
 import type { ResultadoPaginado } from "@/models/paginacion";
-import type { Usuario } from "@/models/usuario";
+import type { DireccionUsuario, Usuario } from "@/models/usuario";
 
 interface UsuarioApi {
   id: number;
@@ -13,7 +13,7 @@ interface UsuarioApi {
   rol: string | null;
   estado: string;
   avatar?: string | null;
-  direccion?: string | null;
+  direccion?: DireccionUsuario | null;
 }
 
 export interface ActualizarAvatarResponse {

@@ -69,7 +69,9 @@
         <ion-toolbar>
           <ion-title>Detalle del pedido</ion-title>
           <ion-buttons slot="end">
-            <ion-button @click="cerrar_detalle">Cerrar</ion-button>
+            <ion-button fill="clear" class="syner-modal-close" aria-label="Cerrar detalle del pedido" @click="cerrar_detalle">
+              <ion-icon slot="icon-only" :icon="closeOutline" />
+            </ion-button>
           </ion-buttons>
         </ion-toolbar>
       </ion-header>
@@ -89,8 +91,16 @@
           </dl>
           <h3>Firma de conformidad</h3>
           <p v-if="cargando_firma">Cargando firma…</p>
-          <p v-else-if="error_firma" role="status">{{ error_firma }}</p>
-          <img v-else-if="firma_url" :src="firma_url" alt="Firma de conformidad adjunta al pedido" />
+          <div v-else-if="sin_firma" class="syner-pedidos__firma-estado" role="status">
+            <ion-icon :icon="documentTextOutline" />
+            <div><strong>Sin firma adjunta</strong><span>Este pedido no tiene una firma de conformidad registrada.</span></div>
+          </div>
+          <div v-else-if="error_firma" class="syner-pedidos__firma-estado syner-pedidos__firma-estado--error" role="alert">
+            <ion-icon :icon="alertCircleOutline" />
+            <div><strong>Firma no disponible</strong><span>{{ error_firma }}</span></div>
+            <ion-button fill="clear" size="small" @click="pedido_seleccionado && cargar_firma(pedido_seleccionado.id, pedido_seleccionado.tieneFirma === true)">Reintentar</ion-button>
+          </div>
+          <img v-else-if="firma_url" :src="firma_url" alt="Firma de conformidad adjunta al pedido" @error="error_al_mostrar_firma" />
         </section>
       </ion-content>
     </ion-modal>
@@ -103,7 +113,7 @@ import { useRoute } from "vue-router";
 
 import { IonButton, IonButtons, IonContent, IonHeader, IonIcon, IonModal, IonTitle, IonToolbar } from "@ionic/vue";
 
-import { receiptOutline } from "ionicons/icons";
+import { alertCircleOutline, closeOutline, documentTextOutline, receiptOutline } from "ionicons/icons";
 
 import CompPage from "@/components/shared/comp_page.vue";
 import CompEsqueleto from "@/components/shared/comp_esqueleto.vue";
@@ -112,7 +122,7 @@ import CompEstadoBadge from "@/components/shared/comp_estado_badge.vue";
 
 import { usePedidos } from "@/composables/usePedidos";
 import { useAuthStore } from "@/stores/auth_store";
-import { obtener_blob } from "@/services/ajax_service";
+import { ApiError, obtener_blob } from "@/services/ajax_service";
 import { obtener_firma_pedido } from "@/services/pedidos_service";
 import type { Pedido } from "@/models/pedido";
 
@@ -126,32 +136,71 @@ const pedido_seleccionado = ref<Pedido | null>(null);
 const firma_url = ref("");
 const cargando_firma = ref(false);
 const error_firma = ref("");
+const sin_firma = ref(false);
+let solicitud_firma_actual = 0;
 
 function limpiar_firma() {
   if (firma_url.value) URL.revokeObjectURL(firma_url.value);
   firma_url.value = "";
 }
 
-async function abrir_detalle(pedido: Pedido) {
-  pedido_seleccionado.value = pedido;
-  detalle_abierto.value = true;
+async function cargar_firma(pedido_id: string, firma_esperada = false) {
+  const solicitud = ++solicitud_firma_actual;
   error_firma.value = "";
+  sin_firma.value = false;
   limpiar_firma();
   cargando_firma.value = true;
   try {
-    firma_url.value = URL.createObjectURL(await obtener_firma_pedido(pedido.id));
+    const firma = await obtener_firma_pedido(pedido_id);
+    if (solicitud !== solicitud_firma_actual) return;
+    if (firma.size === 0 || !firma.type.startsWith("image/")) {
+      throw new Error("El archivo de firma no tiene un formato de imagen válido.");
+    }
+    firma_url.value = URL.createObjectURL(firma);
   } catch (error) {
-    error_firma.value = error instanceof Error
-      ? error.message
-      : "La firma de conformidad no está disponible.";
+    if (solicitud !== solicitud_firma_actual) return;
+    if (error instanceof ApiError && error.status === 404) {
+      if (firma_esperada) {
+        error_firma.value = "La firma figura registrada, pero su archivo no está disponible en el servidor.";
+      } else {
+        sin_firma.value = true;
+      }
+    } else {
+      error_firma.value = error instanceof Error
+        ? error.message
+        : "No se pudo cargar la firma de conformidad.";
+    }
   } finally {
-    cargando_firma.value = false;
+    if (solicitud === solicitud_firma_actual) cargando_firma.value = false;
   }
 }
 
+function error_al_mostrar_firma() {
+  limpiar_firma();
+  error_firma.value = "La imagen de la firma no se pudo mostrar. Podés volver a intentarlo.";
+}
+
+function abrir_detalle(pedido: Pedido) {
+  pedido_seleccionado.value = pedido;
+  detalle_abierto.value = true;
+  error_firma.value = "";
+  sin_firma.value = false;
+  limpiar_firma();
+  if (pedido.tieneFirma === false) {
+    sin_firma.value = true;
+    cargando_firma.value = false;
+    return;
+  }
+  void cargar_firma(pedido.id, pedido.tieneFirma === true);
+}
+
 function cerrar_detalle() {
+  solicitud_firma_actual++;
   detalle_abierto.value = false;
   pedido_seleccionado.value = null;
+  cargando_firma.value = false;
+  sin_firma.value = false;
+  error_firma.value = "";
   limpiar_firma();
 }
 async function mostrar_qr(id: string) {
@@ -219,6 +268,15 @@ watch(() => route.query.pedidoId, () => {
 .syner-pedidos__detalle dt { color: var(--syner-text-secondary); }
 .syner-pedidos__detalle dd { margin: 0; text-align: right; }
 .syner-pedidos__detalle img { display: block; width: 100%; max-height: 360px; object-fit: contain; border: 1px solid var(--syner-border); border-radius: 14px; background: white; }
+.syner-pedidos__firma-estado { display: flex; align-items: center; gap: 12px; margin: 12px 0; padding: 16px; border: 1px solid var(--syner-border); border-radius: 16px; background: color-mix(in srgb, var(--syner-primary) 8%, var(--syner-surface)); color: var(--syner-text-secondary); }
+.syner-pedidos__firma-estado > ion-icon { flex: 0 0 auto; color: var(--syner-primary); font-size: 24px; }
+.syner-pedidos__firma-estado > div { display: grid; gap: 4px; }
+.syner-pedidos__firma-estado strong { color: var(--syner-text); }
+.syner-pedidos__firma-estado span { font-size: 13px; }
+.syner-pedidos__firma-estado--error { border-color: color-mix(in srgb, var(--ion-color-danger) 35%, var(--syner-border)); }
+.syner-pedidos__firma-estado--error > ion-icon { color: var(--ion-color-danger); }
+.syner-modal-close { --color: var(--syner-text); --padding-start: 9px; --padding-end: 9px; min-width: 42px; min-height: 42px; }
+.syner-modal-close ion-icon { font-size: 24px; }
 
 .syner-pedidos__error,
 .syner-pedidos__empty {

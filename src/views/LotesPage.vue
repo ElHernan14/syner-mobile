@@ -179,8 +179,8 @@
           </ion-title>
 
           <ion-buttons slot="end">
-            <ion-button :disabled="procesando_formulario" @click="cerrar_formulario">
-              Cerrar
+            <ion-button fill="clear" class="syner-modal-close" aria-label="Cerrar formulario de lote" :disabled="procesando_formulario" @click="cerrar_formulario">
+              <ion-icon slot="icon-only" :icon="close_outline" />
             </ion-button>
           </ion-buttons>
         </ion-toolbar>
@@ -224,7 +224,7 @@
       <ion-header>
         <ion-toolbar>
           <ion-title>Confirmar cupo</ion-title>
-          <ion-buttons slot="end"><ion-button :disabled="enviando_cupo" @click="cerrar_firma">Cerrar</ion-button></ion-buttons>
+          <ion-buttons slot="end"><ion-button fill="clear" class="syner-modal-close" aria-label="Cerrar firma" :disabled="enviando_cupo" @click="cerrar_firma"><ion-icon slot="icon-only" :icon="close_outline" /></ion-button></ion-buttons>
         </ion-toolbar>
       </ion-header>
       <ion-content class="ion-padding">
@@ -250,10 +250,13 @@
 
           <ion-buttons slot="end">
             <ion-button
+              fill="clear"
+              class="syner-modal-close"
+              aria-label="Cerrar cambio de estado"
               :disabled="cambiando_estado"
               @click="cerrar_cambio_estado"
             >
-              Cerrar
+              <ion-icon slot="icon-only" :icon="close_outline" />
             </ion-button>
           </ion-buttons>
         </ion-toolbar>
@@ -312,7 +315,9 @@
           <ion-title>Código QR</ion-title>
 
           <ion-buttons slot="end">
-            <ion-button @click="cerrar_qr"> Cerrar </ion-button>
+            <ion-button fill="clear" class="syner-modal-close" aria-label="Cerrar código QR" @click="cerrar_qr">
+              <ion-icon slot="icon-only" :icon="close_outline" />
+            </ion-button>
           </ion-buttons>
         </ion-toolbar>
       </ion-header>
@@ -380,6 +385,7 @@ import {
 
 import {
   addOutline as add_outline,
+  closeOutline as close_outline,
   documentTextOutline as document_text_outline,
   qrCodeOutline as qr_code_outline,
   shareOutline as share_outline,
