@@ -55,6 +55,15 @@ const routes = [
           requiere_autenticacion: true,
         },
       },
+      {
+        path: "usuarios/ubicacion",
+        component: () => import("@/views/UbicacionUsuarioPage.vue"),
+        name: "usuarios-ubicacion",
+        meta: {
+          requiere_autenticacion: true,
+          roles: ["admin"],
+        },
+      },
     ],
   },
 

@@ -17,6 +17,9 @@
       <ion-button fill="solid" size="small" :aria-pressed="mapa_satellite" @click="mapa_satellite = !mapa_satellite">
         {{ mapa_satellite ? "Mapa" : "Satélite" }}
       </ion-button>
+      <ion-button fill="solid" size="small" aria-label="Actualizar mapa" title="Actualizar mapa" @click="recargar_mapa">
+        <ion-icon slot="icon-only" :icon="refreshOutline" />
+      </ion-button>
       <ion-button fill="solid" size="small" class="mapa-osm__expandir" :aria-label="expandido ? 'Cerrar mapa ampliado' : 'Ampliar mapa'" @click="expandido = !expandido">
         <ion-icon slot="icon-only" :icon="expandido ? closeOutline : expandOutline" />
       </ion-button>
@@ -34,7 +37,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { IonButton, IonIcon } from "@ionic/vue";
-import { closeOutline, expandOutline, location } from "ionicons/icons";
+import { closeOutline, expandOutline, location, refreshOutline } from "ionicons/icons";
 import { conectado } from "@/services/conectividad_service";
 
 const props = withDefaults(defineProps<{ latitud: number; longitud: number; zoom?: number; marcadorFijo?: boolean }>(), { zoom: 15, marcadorFijo: false });
@@ -119,6 +122,10 @@ const estilo_marca = computed(() => ({
 
 function emitir_centro() { emit("mover", { ...centro.value }); }
 function ajustar_zoom(cambio: number) { zoom.value = Math.max(3, Math.min(19, zoom.value + cambio)); tile_cargada.value = false; }
+function recargar_mapa() {
+  tile_cargada.value = false;
+  reintentos_red.value++;
+}
 function marcar_tile_cargada() { tile_cargada.value = true; }
 function distancia(a: { x: number; y: number }, b: { x: number; y: number }) { return Math.hypot(a.x - b.x, a.y - b.y); }
 function iniciar_gesto(evento: PointerEvent) {

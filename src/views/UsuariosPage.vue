@@ -19,10 +19,12 @@
               <span><b>Teléfono</b>{{ usuario.telefono || "No informado" }}</span>
             </div>
             <div v-if="usuario.direccion" class="syner-usuarios__address">
-              <div class="syner-usuarios__address-icon"><ion-icon :icon="locationOutline" /></div>
-              <div class="syner-usuarios__address-text">
-                <b>Dirección</b>
-                <span>{{ formatear_direccion(usuario.direccion) }}</span>
+              <div class="syner-usuarios__address-details">
+                <div class="syner-usuarios__address-icon"><ion-icon :icon="locationOutline" /></div>
+                <div class="syner-usuarios__address-text">
+                  <b>Dirección</b>
+                  <span>{{ formatear_direccion(usuario.direccion) }}</span>
+                </div>
               </div>
               <ion-button
                 v-if="tiene_coordenadas(usuario.direccion)"
@@ -77,9 +79,8 @@ function ver_ubicacion(usuario: Usuario) {
   const direccion = usuario.direccion;
   if (!direccion || !tiene_coordenadas(direccion)) return;
   void router.push({
-    path: "/app/ubicacion",
+    path: "/app/usuarios/ubicacion",
     query: {
-      usuario: "true",
       nombre: usuario.nombre,
       direccion: formatear_direccion(direccion),
       lat: String(direccion.latitud),
@@ -104,11 +105,12 @@ onMounted(() => { cargar_usuarios(); });
 .syner-usuarios__facts { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 14px; margin-top: 14px; }
 .syner-usuarios__facts span { display: grid; gap: 3px; color: var(--syner-text); font-size: 13px; overflow-wrap: anywhere; }
 .syner-usuarios__facts b { color: var(--syner-text-secondary); font-size: 11px; text-transform: uppercase; letter-spacing: .04em; }
-.syner-usuarios__address { display: flex; align-items: center; gap: 11px; margin-top: 16px; padding: 12px; border: 1px solid var(--syner-border); border-radius: 16px; background: color-mix(in srgb, var(--syner-primary) 6%, var(--syner-surface)); }
+.syner-usuarios__address { display: grid; gap: 10px; margin-top: 16px; padding: 12px; border: 1px solid var(--syner-border); border-radius: 16px; background: color-mix(in srgb, var(--syner-primary) 6%, var(--syner-surface)); }
+.syner-usuarios__address-details { display: flex; align-items: center; gap: 11px; min-width: 0; }
 .syner-usuarios__address-icon { display: grid; flex: 0 0 38px; width: 38px; height: 38px; place-items: center; border-radius: 13px; background: color-mix(in srgb, var(--syner-primary) 14%, transparent); color: var(--syner-primary); font-size: 20px; }
-.syner-usuarios__address-text { display: grid; min-width: 0; flex: 1; gap: 3px; color: var(--syner-text); font-size: 13px; overflow-wrap: anywhere; }
+.syner-usuarios__address-text { display: grid; min-width: 0; gap: 3px; color: var(--syner-text); font-size: 13px; overflow-wrap: anywhere; }
 .syner-usuarios__address-text b { color: var(--syner-text-secondary); font-size: 11px; letter-spacing: .04em; text-transform: uppercase; }
-.syner-usuarios__map-button { flex: 0 0 auto; --color: var(--syner-primary); }
+.syner-usuarios__map-button { justify-self: start; margin: 0 0 0 49px; --color: var(--syner-primary); }
 .syner-usuarios__cache { margin-bottom: 14px; padding: 10px 12px; border-radius: 12px; background: color-mix(in srgb, var(--ion-color-warning) 13%, transparent); color: var(--syner-text); font-size: 13px; }
-@media (max-width: 600px) { .syner-usuarios__card { padding: 14px; } .syner-usuarios__heading { flex-direction: column; } .syner-usuarios__facts { grid-template-columns: 1fr; } .syner-usuarios__address { align-items: flex-start; flex-wrap: wrap; } .syner-usuarios__map-button { margin-left: 48px; } }
+@media (max-width: 600px) { .syner-usuarios__card { padding: 14px; } .syner-usuarios__heading { flex-direction: column; } .syner-usuarios__facts { grid-template-columns: 1fr; } }
 </style>
